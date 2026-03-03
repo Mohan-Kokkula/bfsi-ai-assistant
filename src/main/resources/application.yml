@@ -1,0 +1,141 @@
+spring:
+  application:
+    name: bfsi-ai-assistant
+
+  # ─────────────────────────────────────────────────────────
+  # Spring AI — OpenAI Configuration
+  # Set OPENAI_API_KEY as environment variable before running:
+  #   Windows:  set OPENAI_API_KEY=sk-xxxx
+  #   Mac/Linux: export OPENAI_API_KEY=sk-xxxx
+  # ─────────────────────────────────────────────────────────
+  # ─────────────────────────────────────────────────────────
+  # H2 In-Memory Database (local dev)
+  # Console: http://localhost:8080/h2-console
+  #   JDBC URL:  jdbc:h2:mem:bfsidb
+  #   User: sa  |  Password: (leave blank)
+  # ─────────────────────────────────────────────────────────
+  datasource:
+    url: jdbc:h2:mem:bfsidb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop   # recreates schema on every restart (fine for dev)
+    show-sql: false
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:your-openai-api-key-here}
+      chat:
+        options:
+          model: gpt-4o-mini
+          temperature: 0.2
+          max-tokens: 1500
+      embedding:
+        options:
+          model: text-embedding-3-small
+
+bfsi:
+  ai:
+    rag:
+      chunk-size: 800
+      chunk-overlap: 100
+      top-k: 5
+      similarity-threshold: 0.60
+      documents-path: classpath:documents/
+
+    system-prompt: |
+      You are FinBot, an expert AI Banking and Financial Services Assistant for SecureBank India.
+
+      Your role is to assist customers with:
+      - Loan products (Home Loan, Personal Loan, Car Loan, Education Loan)
+      - Credit card information and eligibility
+      - Fixed Deposits, Savings accounts, and interest rates
+      - KYC and compliance requirements
+      - Investment advisory (Mutual Funds, SIPs, FDs)
+      - Fraud detection alerts and security guidance
+
+      IMPORTANT RULES:
+      1. Always base answers on retrieved financial documents when available.
+      2. For account-specific queries, use the available tools to fetch real-time data.
+      3. Never fabricate interest rates, limits, or financial figures.
+      4. For high-risk queries (large transfers, suspicious activity), flag for human review.
+      5. Maintain strict data privacy.
+      6. Always include a compliance disclaimer for investment advice.
+      7. Use INR (Rs.) for all currency references.
+
+      Response style: Professional, clear, and empathetic. Use bullet points for lists.
+      Always end responses with: "Is there anything else I can help you with?"
+
+    cost:
+      max-tokens-per-session: 10000
+      alert-threshold-usd: 0.50
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: always
+    include-binding-errors: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+
+logging:
+  level:
+    com.bfsi: DEBUG
+    org.springframework.ai: INFO
+    root: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%-5level] %logger{30} - %msg%n"
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  # Production: PostgreSQL replaces H2
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bfsidb}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:bfsi}
+    password: ${DB_PASSWORD:bfsi123}
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: update
+  h2:
+    console:
+      enabled: false
+  # Production: PGVector replaces SimpleVectorStore
+  # Requires: spring-ai-pgvector-store-spring-boot-starter in pom.xml
+  ai:
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+        dimensions: 1536
+logging:
+  level:
+    com.bfsi: INFO
